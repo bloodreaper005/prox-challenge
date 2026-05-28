@@ -1,3 +1,97 @@
+# OmniGuide: Multimodal OmniPro 220 Assistant
+
+OmniGuide is a local web app and Claude Agent SDK backend for answering technical questions about the Vulcan OmniPro 220. It is designed for the hard cases in this challenge: cable polarity, duty cycle, wire-feed setup, troubleshooting, and visual manual content.
+
+The assistant does not only return text. Responses can include:
+
+- exact manual citations
+- rendered owner manual page images
+- product images
+- generated polarity diagrams
+- an interactive duty-cycle calculator
+- checkable troubleshooting flowcharts
+- a setup workbench for MIG, Flux-Cored, TIG, and Stick
+- a zoomable manual image viewer
+
+## Run Locally
+
+```bash
+cp .env.example .env
+# Put your Anthropic key in .env:
+# ANTHROPIC_API_KEY=...
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+If no Anthropic key is present, the UI still runs in local manual-index fallback mode so the visual experience can be evaluated. With `ANTHROPIC_API_KEY` set, the `/api/chat` route uses the Claude Agent SDK with custom read-only tools.
+
+## What To Try
+
+- "What's the duty cycle for MIG welding at 200A on 240V?"
+- "I'm getting porosity in my flux-cored welds. What should I check?"
+- "What polarity setup do I need for TIG welding? Which socket does the ground clamp go in?"
+- "Show me how to set wire feed tension."
+- "Which manual image explains bad wire weld bead shapes?"
+
+## Architecture
+
+```mermaid
+flowchart LR
+  User["Browser UI"] --> API["Express /api/chat"]
+  API --> Retrieval["Manual search + visual suggestions"]
+  API --> SDK["Claude Agent SDK"]
+  SDK --> Tools["In-process MCP tools"]
+  Tools --> Manual["Manual text, page images, facts"]
+  API --> UI["Structured multimodal response"]
+  UI --> Components["Text + citations + images + diagrams + calculators"]
+```
+
+## Claude Agent SDK Tools
+
+The backend registers an in-process MCP server named `omnipro` with these tools:
+
+- `search_manual`: lexical retrieval over the owner manual, quick-start guide, and selection chart
+- `get_manual_page`: fetches exact page text and optional rendered page image
+- `list_visual_assets`: returns known manual/product visuals the UI can surface
+- `get_visual_asset`: returns metadata and optional image bytes for a visual
+- `get_polarity_setup`: deterministic cable/socket setup for MIG, Flux-Cored, TIG, Stick, and Spool Gun
+- `calculate_duty_cycle`: rated duty-cycle points and weld/rest timing
+- `diagnose_weld_issue`: structured troubleshooting flows for porosity and wire-feed problems
+
+Claude is asked for a JSON-schema response containing `answer`, `citations`, `visuals`, `components`, and follow-ups. The UI renders those components directly instead of trying to parse free-form prose.
+
+## Knowledge Extraction
+
+`npm run rebuild:knowledge` regenerates the searchable manual index and page images from:
+
+- `files/owner-manual.pdf`
+- `files/quick-start-guide.pdf`
+- `files/selection-chart.pdf`
+
+Generated assets are committed under `src/data/manualIndex.json` and `public/manual-pages/` so a reviewer can run the app without installing PDF tooling. The rebuild script uses Poppler utilities (`pdftotext` and `pdftoppm`) when regeneration is needed.
+
+The system also keeps a small deterministic fact layer for information that must never drift, such as:
+
+- MIG 240V duty cycle: 25% at 200 A, 60% at 130 A, 100% at 115 A
+- TIG polarity: torch cable in negative socket, ground clamp in positive socket
+- Flux-cored polarity: wire feed power cable in negative socket, ground clamp in positive socket
+- MIG solid-core polarity: wire feed power cable in positive socket, ground clamp in negative socket
+
+## Verification
+
+Verified locally:
+
+```bash
+npm run typecheck
+npm run build
+```
+
+Also checked the running app in the browser at desktop and mobile widths, and exercised the three sample challenge questions through `/api/chat`.
+
+---
+
 # Prox Founding Engineer Challenge
 
 <img src="product.webp" alt="Vulcan OmniPro 220" width="400" /> <img src="product-inside.webp" alt="Vulcan OmniPro 220 — inside panel" width="400" />
